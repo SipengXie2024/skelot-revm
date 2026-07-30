@@ -12,6 +12,8 @@ mod macros;
 
 mod cancel_source;
 
+pub mod emse_jump_audit;
+
 /// Gas calculation utilities and constants.
 pub mod gas;
 /// Context passed to instruction implementations.

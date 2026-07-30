@@ -39,6 +39,16 @@ pub fn analyze_legacy(bytecode: Bytes) -> (JumpTable, Bytes) {
         }
     }
 
+    // Hardened jump semantics: positions inside the stripped suffix
+    // (Solidity CBOR metadata trailer + trailing zeros) are never valid
+    // jump targets, mirroring the skeleton artifacts which are compiled
+    // from the stripped code and have no blocks there. Boundary detection
+    // must stay equivalent to revmc::emse::strip_emse_suffixes.
+    let stripped_len = super::emse::emse_stripped_len(&bytecode);
+    if stripped_len < bytecode.len() {
+        jumps[stripped_len..].fill(false);
+    }
+
     let padding = (iterator as usize) - (end as usize) + (opcode != opcode::STOP) as usize;
     let bytecode = if padding > 0 {
         let mut padded = Vec::with_capacity(bytecode.len() + padding);
@@ -160,6 +170,35 @@ mod tests {
         assert!(!jump_table.is_valid(0)); // PUSH1
         assert!(!jump_table.is_valid(2)); // PUSH2
         assert!(!jump_table.is_valid(5)); // PUSH4
+    }
+
+    #[test]
+    fn test_metadata_jumpdest_is_masked() {
+        // Recognizable CBOR trailer whose second byte is 0x5b at an
+        // instruction boundary; vanilla analysis would mark it valid.
+        let mut trailer = vec![0xa2, opcode::JUMPDEST, 0x64];
+        trailer.extend_from_slice(b"ipfs");
+        let len = trailer.len() as u16;
+        trailer.extend_from_slice(&len.to_be_bytes());
+
+        let code = vec![opcode::JUMPDEST, opcode::PUSH1, 0x01, opcode::STOP];
+        let mut full = code.clone();
+        full.extend_from_slice(&trailer);
+        let target = code.len() + 1;
+        assert!(super::super::emse::unmasked_is_jumpdest(&full, target));
+
+        let (jump_table, _) = analyze_legacy(full.into());
+        assert!(jump_table.is_valid(0)); // code-region JUMPDEST stays valid
+        assert!(!jump_table.is_valid(target)); // metadata JUMPDEST is masked
+    }
+
+    #[test]
+    fn test_non_metadata_tail_is_not_masked() {
+        // No recognizable metadata trailer: nothing is stripped, so a tail
+        // JUMPDEST keeps vanilla semantics.
+        let bytecode = vec![opcode::STOP, opcode::JUMPDEST, 0x01];
+        let (jump_table, _) = analyze_legacy(bytecode.into());
+        assert!(jump_table.is_valid(1));
     }
 
     #[test]

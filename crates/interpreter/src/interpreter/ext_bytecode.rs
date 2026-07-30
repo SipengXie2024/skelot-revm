@@ -148,10 +148,15 @@ impl Jumps for ExtBytecode {
 
     #[inline]
     fn is_valid_legacy_jump(&mut self, offset: usize) -> bool {
-        self.base
+        let valid = self
+            .base
             .legacy_jump_table()
             .expect("Panic if not legacy")
-            .is_valid(offset)
+            .is_valid(offset);
+        if !valid {
+            crate::emse_jump_audit::record_if_masked_hit(&self.base, offset);
+        }
+        valid
     }
 
     #[inline]
