@@ -38,6 +38,11 @@ pub(crate) fn record_if_masked_hit(bytecode: &Bytecode, target: usize) {
     }
 }
 
+/// Serializes tests that assert deltas on the global counter (cargo runs
+/// tests as threads in one process; concurrent increments would flake).
+#[cfg(test)]
+pub(crate) static TEST_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,6 +51,7 @@ mod tests {
 
     #[test]
     fn counts_only_vanilla_valid_targets_in_stripped_region() {
+        let _serial = TEST_MUTEX.lock().unwrap();
         let mut trailer = vec![0xa2, opcode::JUMPDEST, 0x64];
         trailer.extend_from_slice(b"ipfs");
         let len = trailer.len() as u16;

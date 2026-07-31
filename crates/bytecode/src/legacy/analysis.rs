@@ -202,6 +202,19 @@ mod tests {
     }
 
     #[test]
+    fn test_trailing_zero_mask_is_a_no_op() {
+        // Trailing zeros with no CBOR trailer: the strip DOES fire (zeros
+        // are eaten) and the mask DOES run over [2, 4) — but a JUMPDEST is
+        // non-zero by definition, so nothing inside a zero run can be
+        // valid; the masked table must be bit-identical to vanilla.
+        let bytecode = vec![opcode::STOP, opcode::JUMPDEST, 0x00, 0x00];
+        let (jump_table, _) = analyze_legacy(bytecode.into());
+        assert!(jump_table.is_valid(1)); // JUMPDEST before the zero run survives
+        assert!(!jump_table.is_valid(2));
+        assert!(!jump_table.is_valid(3));
+    }
+
+    #[test]
     fn test_bytecode_with_jumpdest_in_push_data() {
         let bytecode = vec![
             opcode::PUSH2,

@@ -220,6 +220,31 @@ mod tests {
     use primitives::Bytes;
 
     #[test]
+    fn masked_metadata_jump_is_invalid_and_audited() {
+        // Full wiring through is_valid_legacy_jump: the masked table rejects
+        // a metadata JUMPDEST and the audit counter records that vanilla
+        // semantics would have accepted it.
+        let mut trailer = vec![0xa2, 0x5b, 0x64];
+        trailer.extend_from_slice(b"ipfs");
+        let len = trailer.len() as u16;
+        trailer.extend_from_slice(&len.to_be_bytes());
+        let code = vec![0x5b, 0x60, 0x01, 0x00]; // JUMPDEST, PUSH1 1, STOP
+        let mut full = code.clone();
+        full.extend_from_slice(&trailer);
+        let target = code.len() + 1;
+
+        let _serial = crate::emse_jump_audit::TEST_MUTEX.lock().unwrap();
+        let mut ext = ExtBytecode::new(Bytecode::new_legacy(Bytes::from(full)));
+        let before = crate::emse_jump_audit::masked_jump_hits();
+        assert!(ext.is_valid_legacy_jump(0)); // code-region JUMPDEST stays valid
+        assert!(!ext.is_valid_legacy_jump(target)); // metadata JUMPDEST is masked
+        assert_eq!(crate::emse_jump_audit::masked_jump_hits(), before + 1);
+        // Rejected but vanilla-invalid target (out of range): no extra count.
+        assert!(!ext.is_valid_legacy_jump(10_000));
+        assert_eq!(crate::emse_jump_audit::masked_jump_hits(), before + 1);
+    }
+
+    #[test]
     fn test_with_hash_constructor() {
         let bytecode = Bytecode::new_raw(Bytes::from(&[0x60, 0x00][..]));
         let hash = bytecode.hash_slow();

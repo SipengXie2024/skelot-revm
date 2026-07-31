@@ -4,8 +4,9 @@
 //! (Solidity CBOR metadata trailer plus trailing zero bytes) out of the
 //! legacy jump table, so a JUMPDEST byte inside metadata is never a valid
 //! jump target. The boundary detection here MUST stay byte-for-byte
-//! equivalent to `revmc::emse::strip_emse_suffixes` — revmc carries a
-//! cross-repo equivalence test over fixed samples.
+//! equivalent to `revmc::emse::strip_emse_suffixes`; the two copies are
+//! kept in sync MANUALLY (no automated cross-repo test) — any change to
+//! either implementation must be mirrored and re-verified by hand.
 
 use crate::opcode;
 use std::vec::Vec;
