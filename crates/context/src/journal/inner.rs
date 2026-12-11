@@ -631,9 +631,9 @@ impl<ENTRY: JournalEntryTr> JournalInner<ENTRY> {
         let load = match self.state.entry(address) {
             Entry::Occupied(entry) => {
                 let account = entry.into_mut();
-                let is_cold = account.mark_warm_with_transaction_id(self.transaction_id);
+                let first_touch_in_tx = account.mark_warm_with_transaction_id(self.transaction_id);
                 // if it is colad loaded we need to clear local flags that can interact with selfdestruct
-                if is_cold {
+                if first_touch_in_tx {
                     // if it is cold loaded and we have selfdestructed locally it means that
                     // account was selfdestructed in previous transaction and we need to clear its information and storage.
                     if account.is_selfdestructed_locally() {
@@ -643,9 +643,11 @@ impl<ENTRY: JournalEntryTr> JournalInner<ENTRY> {
                     // unmark locally created
                     account.unmark_created_locally();
                 }
+                // Precompiles and the coinbase are warm in every transaction
+                // (EIP-2929, EIP-3651), also when an earlier one loaded them.
                 StateLoad {
                     data: account,
-                    is_cold,
+                    is_cold: first_touch_in_tx && self.warm_addresses.is_cold(&address),
                 }
             }
             Entry::Vacant(vac) => {
@@ -865,7 +867,7 @@ mod tests {
     use super::JournalInner;
     use crate::journal::JournalEntry;
     use database::{CacheDB, EmptyDB};
-    use primitives::{address, U256};
+    use primitives::{address, HashSet, U256};
     use state::AccountInfo;
 
     /// A block replayed in one journal: an account read from the database
@@ -886,5 +888,20 @@ mod tests {
         journal.commit_tx();
         assert!(journal.load_account(&mut db, addr).unwrap().is_cold);
         assert!(!journal.load_account(&mut db, addr).unwrap().is_cold);
+    }
+
+    /// Precompiles stay warm in every transaction (EIP-2929), also after an
+    /// earlier transaction of the same journal loaded them.
+    #[test]
+    fn precompile_loaded_in_earlier_tx_stays_warm() {
+        let precompile = address!("0x0000000000000000000000000000000000000001");
+        let mut db = CacheDB::new(EmptyDB::default());
+        let mut journal = JournalInner::<JournalEntry>::new();
+        journal
+            .warm_addresses
+            .set_precompile_addresses(HashSet::from_iter([precompile]));
+        assert!(!journal.load_account(&mut db, precompile).unwrap().is_cold);
+        journal.commit_tx();
+        assert!(!journal.load_account(&mut db, precompile).unwrap().is_cold);
     }
 }

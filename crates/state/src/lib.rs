@@ -408,6 +408,9 @@ impl EvmStorageSlot {
             // only if transaction id is same we are returning was_cold.
             return was_cold;
         }
+        // New transaction: SSTORE gas and refunds (EIP-2200) compare against
+        // the value at its start.
+        self.original_value = self.present_value;
         true
     }
 }
@@ -578,6 +581,18 @@ mod tests {
         slot.transaction_id = 1;
         // Only if transaction id is same and is_cold is false, return false.
         assert!(!slot.mark_warm_with_transaction_id(1));
+    }
+
+    /// EIP-2200 compares an SSTORE with the value the slot had when the
+    /// current transaction started, so a new transaction resets the original.
+    #[test]
+    fn test_storage_original_value_resets_in_new_transaction() {
+        let mut slot = EvmStorageSlot::new(U256::from(1), 0);
+        slot.present_value = U256::from(2);
+        slot.mark_warm_with_transaction_id(0);
+        assert_eq!(slot.original_value(), U256::from(1));
+        slot.mark_warm_with_transaction_id(1);
+        assert_eq!(slot.original_value(), U256::from(2));
     }
 
     #[test]
