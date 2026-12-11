@@ -339,7 +339,7 @@ impl EthFrame<EthInterpreter> {
         };
 
         let bytecode = ExtBytecode::new_with_optional_hash(
-            Bytecode::new_legacy(inputs.init_code.clone()),
+            Bytecode::new_legacy_initcode(inputs.init_code.clone()),
             init_code_hash,
         );
 

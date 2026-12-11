@@ -131,4 +131,38 @@ mod test {
             StorageValue::from(1)
         );
     }
+
+    #[test]
+    fn initcode_jump_into_trailer_shaped_tail_is_valid() {
+        use bytecode::opcode::{JUMP, JUMPDEST, PUSH5, STOP};
+
+        // The last two bytes read as a 9-byte trailer length covering bytes
+        // 3..12, which open with a CBOR map byte and hold an "ipfs" text key:
+        // the shape the stripped-suffix detector accepts. Creation code with
+        // constructor arguments appended can take this shape by accident; the
+        // JUMPDEST at 10 must stay a valid target, as on mainnet.
+        let initcode = vec![
+            PUSH1, 10, JUMP, 0xa1, PUSH5, b'i', b'p', b'f', b's', 0x00, JUMPDEST, STOP, 0x00, 0x09,
+        ];
+        assert_eq!(bytecode::legacy::emse_stripped_len(&initcode), 3);
+
+        let ctx = Context::mainnet()
+            .modify_cfg_chained(|cfg| cfg.spec = SpecId::PRAGUE)
+            .with_db(BenchmarkDB::new_bytecode(Bytecode::new()));
+        let mut evm = ctx.build_mainnet();
+
+        let result = evm
+            .transact(
+                TxEnv::builder()
+                    .gas_limit(100_000)
+                    .caller(EEADDRESS)
+                    .kind(TxKind::Create)
+                    .data(initcode.into())
+                    .build()
+                    .unwrap(),
+            )
+            .unwrap()
+            .result;
+        assert!(result.is_success(), "{result:?}");
+    }
 }

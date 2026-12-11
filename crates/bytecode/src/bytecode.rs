@@ -65,6 +65,13 @@ impl Bytecode {
         Self::LegacyAnalyzed(LegacyRawBytecode(raw).into_analyzed())
     }
 
+    /// Creates a legacy [`Bytecode`] for creation code, with vanilla jump
+    /// semantics (see [`LegacyAnalyzedBytecode::analyze_initcode`]).
+    #[inline]
+    pub fn new_legacy_initcode(raw: Bytes) -> Self {
+        Self::LegacyAnalyzed(LegacyAnalyzedBytecode::analyze_initcode(raw))
+    }
+
     /// Creates a new raw [`Bytecode`].
     ///
     /// # Panics

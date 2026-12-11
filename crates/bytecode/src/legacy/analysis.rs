@@ -10,6 +10,20 @@ use std::vec::Vec;
 ///
 /// Prefer using [`LegacyAnalyzedBytecode::analyze`](crate::LegacyAnalyzedBytecode::analyze) instead.
 pub fn analyze_legacy(bytecode: Bytes) -> (JumpTable, Bytes) {
+    analyze(bytecode, true)
+}
+
+/// Analyzes creation code under vanilla jump semantics.
+///
+/// The stripped-suffix mask mirrors skeleton artifacts, and creation code
+/// never runs from one. The suffix detector would also misread it: the
+/// constructor arguments appended after the creation code end in two bytes
+/// that it takes as a trailer length.
+pub fn analyze_legacy_initcode(bytecode: Bytes) -> (JumpTable, Bytes) {
+    analyze(bytecode, false)
+}
+
+fn analyze(bytecode: Bytes, mask_stripped_suffix: bool) -> (JumpTable, Bytes) {
     if bytecode.is_empty() {
         return (JumpTable::default(), Bytes::from_static(&[opcode::STOP]));
     }
@@ -44,9 +58,11 @@ pub fn analyze_legacy(bytecode: Bytes) -> (JumpTable, Bytes) {
     // jump targets, mirroring the skeleton artifacts which are compiled
     // from the stripped code and have no blocks there. Boundary detection
     // must stay equivalent to revmc::emse::strip_emse_suffixes.
-    let stripped_len = super::emse::emse_stripped_len(&bytecode);
-    if stripped_len < bytecode.len() {
-        jumps[stripped_len..].fill(false);
+    if mask_stripped_suffix {
+        let stripped_len = super::emse::emse_stripped_len(&bytecode);
+        if stripped_len < bytecode.len() {
+            jumps[stripped_len..].fill(false);
+        }
     }
 
     let padding = (iterator as usize) - (end as usize) + (opcode != opcode::STOP) as usize;
@@ -190,6 +206,30 @@ mod tests {
         let (jump_table, _) = analyze_legacy(full.into());
         assert!(jump_table.is_valid(0)); // code-region JUMPDEST stays valid
         assert!(!jump_table.is_valid(target)); // metadata JUMPDEST is masked
+    }
+
+    #[test]
+    fn test_initcode_analysis_keeps_trailer_shaped_tail_valid() {
+        // Bytes 3..12 have the accepted trailer shape (CBOR map byte, "ipfs"
+        // text key, length 9 in the last two bytes).
+        let code = vec![
+            opcode::PUSH1,
+            10,
+            opcode::JUMP,
+            0xa1,
+            opcode::PUSH5,
+            b'i',
+            b'p',
+            b'f',
+            b's',
+            0x00,
+            opcode::JUMPDEST,
+            opcode::STOP,
+            0x00,
+            0x09,
+        ];
+        assert!(!analyze_legacy(code.clone().into()).0.is_valid(10));
+        assert!(analyze_legacy_initcode(code.into()).0.is_valid(10));
     }
 
     #[test]

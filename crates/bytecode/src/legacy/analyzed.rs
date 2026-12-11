@@ -57,6 +57,14 @@ impl LegacyAnalyzedBytecode {
         Self::new(padded_bytecode, original_len, jump_table)
     }
 
+    /// Analyzes creation code under vanilla jump semantics; see
+    /// [`analyze_legacy_initcode`](super::analysis::analyze_legacy_initcode).
+    pub fn analyze_initcode(bytecode: Bytes) -> Self {
+        let original_len = bytecode.len();
+        let (jump_table, padded_bytecode) = super::analysis::analyze_legacy_initcode(bytecode);
+        Self::new(padded_bytecode, original_len, jump_table)
+    }
+
     /// Creates new analyzed bytecode.
     ///
     /// Prefer instantiating using [`analyze`](Self::analyze) instead.
