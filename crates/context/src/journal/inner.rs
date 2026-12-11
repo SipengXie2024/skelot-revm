@@ -650,7 +650,9 @@ impl<ENTRY: JournalEntryTr> JournalInner<ENTRY> {
             }
             Entry::Vacant(vac) => {
                 let account = if let Some(account) = db.basic(address)? {
-                    account.into()
+                    let mut account: Account = account.into();
+                    account.transaction_id = self.transaction_id;
+                    account
                 } else {
                     Account::new_not_existing(self.transaction_id)
                 };
@@ -856,4 +858,33 @@ pub fn sload_with_account<DB: Database, ENTRY: JournalEntryTr>(
     }
 
     Ok(StateLoad::new(value, is_cold))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JournalInner;
+    use crate::journal::JournalEntry;
+    use database::{CacheDB, EmptyDB};
+    use primitives::{address, U256};
+    use state::AccountInfo;
+
+    /// A block replayed in one journal: an account read from the database
+    /// for the first time in a later transaction is warm on its second
+    /// access in that transaction (EIP-2929).
+    #[test]
+    fn account_first_loaded_in_later_tx_is_warm_on_second_access() {
+        let addr = address!("0x00000000000000000000000000000000000000aa");
+        let mut db = CacheDB::new(EmptyDB::default());
+        db.insert_account_info(
+            addr,
+            AccountInfo {
+                balance: U256::from(1),
+                ..Default::default()
+            },
+        );
+        let mut journal = JournalInner::<JournalEntry>::new();
+        journal.commit_tx();
+        assert!(journal.load_account(&mut db, addr).unwrap().is_cold);
+        assert!(!journal.load_account(&mut db, addr).unwrap().is_cold);
+    }
 }
